@@ -1,0 +1,45 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  unit:
+    name: Unit tests (pure Python, no ROS)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install pytest flake8
+      - run: flake8 src/nav_bench scripts
+      - run: cd src/nav_bench && python -m pytest -q test
+
+  ros:
+    name: Docker build, colcon test, simulation smoke test
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - name: Build image (cached)
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          load: true
+          tags: navbench:dev
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+      - name: colcon test (gtest plugin load + pytest)
+        run: docker run --rm navbench:dev bash -c "colcon test --event-handlers console_direct+ && colcon test-result --verbose"
+      - name: Headless Gazebo + Nav2 smoke run
+        run: docker run --rm -v ${{ github.workspace }}/smoke:/tmp/smoke navbench:dev /ws/scripts/smoke_test.sh
+      - name: Upload smoke logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: smoke-logs
+          path: smoke/

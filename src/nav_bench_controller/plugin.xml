@@ -1,0 +1,5 @@
+<library path="nav_bench_controller">
+  <class type="nav_bench_controller::StudentController" base_class_type="nav2_core::Controller">
+    <description>Benchmark slot for a hand-written Nav2 controller.</description>
+  </class>
+</library>

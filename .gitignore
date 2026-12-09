@@ -1,0 +1,10 @@
+build/
+install/
+log/
+# the CSV behind the README numbers is committed; bulky/working files are not
+results/traces/
+results/logs/
+results/spike*
+__pycache__/
+*.pyc
+.DS_Store

@@ -1,0 +1,5 @@
+# Nav2 stock MPPI (nav2_bringup/params/nav2_params.yaml, Lyrical). Every parameter
+# keeps its stock value except the forward speed cap, set to the shared benchmark
+# limit (the simulated TurtleBot3's wheels saturate at 0.46 m/s).
+plugin: "nav2_mppi_controller::MPPIController"
+vx_max: 0.45

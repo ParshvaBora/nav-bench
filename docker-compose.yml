@@ -1,0 +1,42 @@
+# One-command entry points (all headless; works on Apple Silicon and x86):
+#   docker compose run --rm bench     # full benchmark -> results/
+#   docker compose up demo            # one controller driving, watch in Foxglove (ws://localhost:8765)
+#   docker compose run --rm test      # unit + plugin tests
+x-common: &common
+  build:
+    context: .
+    args:
+      # e.g. UBUNTU_MIRROR=http://in.ports.ubuntu.com/ubuntu-ports on an arm64 Mac in India
+      UBUNTU_MIRROR: ${UBUNTU_MIRROR:-}
+  image: navbench:dev
+  volumes:
+    - ./results:/ws/results
+    - ./docs:/ws/docs
+  shm_size: "1gb"
+
+services:
+  bench:
+    <<: *common
+    environment:
+      - ROS_DOMAIN_ID=42
+      - CONTROLLERS=${CONTROLLERS:-dwb rpp mppi}
+      - WORLDS=${WORLDS:-static dynamic}
+      - N=${N:-30}
+      - SEED=${SEED:-42}
+    command: ["bash", "-c", "scripts/run_benchmark.sh && python3 scripts/analyze.py results/raw/results.csv --out results"]
+
+  demo:
+    <<: *common
+    ports:
+      - "8765:8765"
+    environment:
+      - ROS_DOMAIN_ID=43
+      - CONTROLLER=${CONTROLLER:-mppi}
+      - WORLD=${WORLD:-dynamic}
+    command: ["bash", "-c", "ros2 launch nav_bench bench.launch.py controller:=$$CONTROLLER world:=$$WORLD foxglove:=true"]
+
+  test:
+    <<: *common
+    environment:
+      - ROS_DOMAIN_ID=44
+    command: ["bash", "-c", "colcon test --event-handlers console_direct+ && colcon test-result --verbose"]

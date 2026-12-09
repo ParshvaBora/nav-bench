@@ -1,0 +1,5 @@
+[flake8]
+select = E,W,F
+ignore = W503,W504
+max-line-length = 120
+exclude = build,install,log

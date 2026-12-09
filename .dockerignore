@@ -1,0 +1,8 @@
+results/
+build/
+install/
+log/
+.git/
+docs/
+*.mp4
+*.gif
