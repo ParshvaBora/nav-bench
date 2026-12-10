@@ -1,0 +1,18 @@
+# Arc Pursuit, this repo's own C++ controller (src/nav_bench_controller).
+# Pure pursuit + a fan of collision-checked arcs on the local costmap. Same shared limits as
+# the stock controllers (0.45 m/s, 1.9 rad/s); accelerations match the simulated TurtleBot3's
+# wheel limits (1.0 m/s^2, 2.0 rad/s^2). These values were set once from the design and NOT
+# tuned on the benchmark scenarios.
+plugin: "nav_bench_controller::ArcPursuitController"
+max_linear_vel: 0.45
+max_angular_vel: 1.9
+linear_accel: 1.0
+linear_decel: 2.5
+angular_accel: 2.0
+lookahead_time: 1.5
+min_lookahead: 0.35
+max_lookahead: 0.9
+rotate_to_path_angle: 0.785
+min_turn_radius: 0.9
+approach_dist: 0.6
+blocked_patience: 2.5

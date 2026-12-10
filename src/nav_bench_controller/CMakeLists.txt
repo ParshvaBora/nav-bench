@@ -16,7 +16,7 @@ find_package(rclcpp REQUIRED)
 find_package(geometry_msgs REQUIRED)
 find_package(nav_msgs REQUIRED)
 
-add_library(${PROJECT_NAME} SHARED src/student_controller.cpp)
+add_library(${PROJECT_NAME} SHARED src/arc_pursuit_controller.cpp)
 target_include_directories(${PROJECT_NAME} PUBLIC
   $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
   $<INSTALL_INTERFACE:include/${PROJECT_NAME}>)
@@ -24,6 +24,7 @@ target_link_libraries(${PROJECT_NAME} PUBLIC
   nav2_core::nav2_core
   nav2_costmap_2d::nav2_costmap_2d_core
   nav2_ros_common::nav2_ros_common
+  nav2_util::nav2_util_core
   pluginlib::pluginlib
   rclcpp::rclcpp
   ${geometry_msgs_TARGETS} ${nav_msgs_TARGETS})
@@ -38,8 +39,11 @@ if(BUILD_TESTING)
   find_package(ament_cmake_gtest REQUIRED)
   ament_add_gtest(test_plugin_loads test/test_plugin_loads.cpp)
   target_link_libraries(test_plugin_loads nav2_core::nav2_core pluginlib::pluginlib)
+  # the control-law maths is header-only and ROS-free
+  ament_add_gtest(test_arc_pursuit_core test/test_arc_pursuit_core.cpp)
+  target_include_directories(test_arc_pursuit_core PRIVATE include)
 endif()
 
 ament_export_targets(export_${PROJECT_NAME})
-ament_export_dependencies(nav2_core nav2_costmap_2d nav2_ros_common pluginlib rclcpp)
+ament_export_dependencies(nav2_core nav2_costmap_2d nav2_ros_common nav2_util pluginlib rclcpp)
 ament_package()

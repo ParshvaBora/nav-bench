@@ -60,9 +60,30 @@ class Walker:
         f = s / self.length
         return (self.ax + f * (self.bx - self.ax), self.ay + f * (self.by - self.ay))
 
+    @property
+    def period(self) -> float:
+        return 2 * self.length / self.v
+
+    def turned_back(self, t: float) -> float:
+        """Progress time at the same spot but walking the other way (triangle-wave mirror)."""
+        return (self.period - t % self.period) % self.period
+
+    def path_distance(self, x: float, y: float) -> float:
+        """Distance from (x, y) to the segment this walker walks along."""
+        dx, dy = self.bx - self.ax, self.by - self.ay
+        f = max(0.0, min(1.0, ((x - self.ax) * dx + (y - self.ay) * dy) / (dx * dx + dy * dy)))
+        return math.hypot(x - (self.ax + f * dx), y - (self.ay + f * dy))
+
 
 YIELD_DIST = 0.8   # a walker pauses if the robot centre is this close ...
 YIELD_COS = 0.0    # ... and in front of it (angle to robot < 90 deg from its heading)
+PATIENCE_S = 6.0   # ... and turns back after waiting this long (no permanent standoffs)
+
+# Starts and goals keep this far (centre to walker path centre-line) from every walker path:
+# walker radius 0.25 + robot radius 0.22 + 0.33 m margin.  Otherwise a scenario can start with
+# a person standing on the robot, or a person parked on the goal, which measures the benchmark,
+# not the controller.
+WALKER_PATH_CLEAR = 0.8
 
 
 def walker_should_yield(wx: float, wy: float, hx: float, hy: float,
@@ -279,22 +300,30 @@ def is_free(x: float, y: float, min_clear: float) -> bool:
     return clearance(x, y) >= min_clear
 
 
+def clear_of_walkers(x: float, y: float, margin: float = WALKER_PATH_CLEAR) -> bool:
+    return all(w.path_distance(x, y) >= margin for w in WALKERS)
+
+
 def make_scenarios(n: int, seed: int, min_clear: float = 0.6,
                    min_dist: float = 6.0) -> list[Scenario]:
-    """Deterministic list of start/goal pairs in free space, far apart."""
+    """Deterministic list of start/goal pairs in free space, far apart, off the walker paths.
+
+    The same list is used for both worlds, so static vs dynamic differ only by the people.
+    """
     rng = random.Random(seed)
     out: list[Scenario] = []
     while len(out) < n:
-        sx, sy = rng.uniform(-X_HALF, X_HALF), rng.uniform(-Y_HALF, Y_HALF)
-        gx, gy = rng.uniform(-X_HALF, X_HALF), rng.uniform(-Y_HALF, Y_HALF)
+        # round first, then check: the stored (rounded) poses are the ones that must be valid
+        sx, sy = round(rng.uniform(-X_HALF, X_HALF), 2), round(rng.uniform(-Y_HALF, Y_HALF), 2)
+        gx, gy = round(rng.uniform(-X_HALF, X_HALF), 2), round(rng.uniform(-Y_HALF, Y_HALF), 2)
         if not (is_free(sx, sy, min_clear) and is_free(gx, gy, min_clear)):
+            continue
+        if not (clear_of_walkers(sx, sy) and clear_of_walkers(gx, gy)):
             continue
         if math.hypot(gx - sx, gy - sy) < min_dist:
             continue
-        out.append(Scenario(len(out), round(sx, 2), round(sy, 2),
-                            round(rng.uniform(-math.pi, math.pi), 2),
-                            round(gx, 2), round(gy, 2),
-                            round(rng.uniform(-math.pi, math.pi), 2)))
+        out.append(Scenario(len(out), sx, sy, round(rng.uniform(-math.pi, math.pi), 2),
+                            gx, gy, round(rng.uniform(-math.pi, math.pi), 2)))
     return out
 
 

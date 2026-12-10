@@ -1,4 +1,0 @@
-# Your controller (src/nav_bench_controller). Ships as a zero-velocity skeleton.
-plugin: "nav_bench_controller::StudentController"
-max_linear_vel: 0.45
-max_angular_vel: 1.9

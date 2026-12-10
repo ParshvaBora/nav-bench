@@ -1,14 +1,16 @@
 """Runs a seeded list of navigation scenarios and logs one CSV row per run.
 
 For each scenario:
-  1. teleport the robot (and the walkers) to their start poses in Gazebo,
+  1. freeze the walkers, teleport the robot (and the walkers) to their start poses,
   2. re-initialise AMCL with the true start pose and clear both costmaps,
-  3. send a NavigateToPose goal and watch it until it finishes or times out,
+  3. release the walkers and send a NavigateToPose goal at the same instant, then watch
+     the goal until it finishes or times out,
   4. record ground-truth trajectory, commanded velocities, clearance and CPU.
 
-Everything uses simulation time, so results do not depend on how fast the
-host machine runs Gazebo.  Optionally a per-run trace (JSON) is written for
-plotting/animation.
+Everything uses simulation time, and the people only start moving when the goal is
+sent, so a scenario looks the same however fast the host runs Gazebo.  Scenarios already
+in the output CSV (same controller, world and seed) are skipped, so re-running resumes
+instead of duplicating rows.  Optionally a per-run trace (JSON) is written for plotting.
 """
 from __future__ import annotations
 
@@ -40,8 +42,17 @@ CSV_FIELDS = [
     "controller", "world", "scenario", "seed", "start_x", "start_y", "goal_x", "goal_y",
     "straight_dist", "status", "success", "time_s", "path_len", "path_ratio",
     "final_err", "min_clear", "mean_clear", "contacts", "min_walker_dist",
-    "rms_lin_acc", "rms_ang_acc", "cpu_pct", "recoveries",
+    "rms_lin_acc", "rms_ang_acc", "cpu_pct", "recoveries", "walker_contacts",
 ]
+
+
+def logged_scenarios(path: str, controller: str, world: str, seed: int) -> set[int]:
+    """Scenario indices already in the CSV for this controller/world/seed."""
+    if not os.path.exists(path):
+        return set()
+    with open(path, newline="") as f:
+        return {int(r["scenario"]) for r in csv.DictReader(f)
+                if r["controller"] == controller and r["world"] == world and int(r["seed"]) == seed}
 
 
 def yaw_to_quat(yaw: float):
@@ -68,10 +79,12 @@ class ScenarioRunner(Node):
         self.trace_dir = p("trace_dir", "").value
         self.trace_n = p("trace_first_n", 5).value  # traces are big; keep the first few
         self.timeout = p("timeout_s", 150.0).value
-        self.robot_name = p("robot_name", "turtlebot4").value
-        self.robot_radius = p("robot_radius", 0.175).value
-        self.lidar_xy = (p("lidar_x", 0.0).value, p("lidar_y", 0.0).value)
+        self.robot_name = p("robot_name", "turtlebot3_waffle").value
+        # robot body rectangle in base_link: x_min, x_max, y_min, y_max
+        self.body = tuple(p("robot_body", list(metrics.TB3_WAFFLE_BODY)).value)
+        self.lidar_xy = (p("lidar_x", -0.064).value, p("lidar_y", 0.0).value)
         self.contact_threshold = p("contact_threshold", 0.03).value
+        self.walker_contact_threshold = p("walker_contact_threshold", 0.01).value
         self.goal_tolerance = p("goal_tolerance", 0.5).value  # see scripts/analyze.py SUCCESS_RADIUS_M
         self.cpu_proc_name = p("cpu_process", "controller_server").value
         # wall-clock limit for Nav2 bringup; on expiry exit with READY_TIMEOUT_EXIT so the
@@ -96,6 +109,7 @@ class ScenarioRunner(Node):
         self.clear_g = self.create_client(ClearEntireCostmap, "/global_costmap/clear_entirely_global_costmap")
         self.clear_l = self.create_client(ClearEntireCostmap, "/local_costmap/clear_entirely_local_costmap")
         self.walker_reset = self.create_client(Trigger, "/walkers/reset")
+        self.walker_start = self.create_client(Trigger, "/walkers/start")
         self.cpu_proc = None
 
     # ------------------------------------------------------------------ io
@@ -113,7 +127,8 @@ class ScenarioRunner(Node):
                     self.rec["ys"].append(t.y)
                     self.rec["pt"].append(self.now())
         if self.rec is not None and self.gt is not None and self.walkers:
-            d = min(math.hypot(self.gt[0] - x, self.gt[1] - y) - self.robot_radius - w.radius
+            rx, ry, ryaw = self.gt
+            d = min(metrics.walker_gap(rx, ry, ryaw, x, y, w.radius, self.body)
                     for w in WALKERS if w.name in self.walkers
                     for (x, y) in [self.walkers[w.name]])
             self.rec["walker_d"].append(d)
@@ -130,7 +145,7 @@ class ScenarioRunner(Node):
         if self.rec is None:
             return
         c = metrics.body_clearance(msg.ranges, msg.angle_min, msg.angle_increment,
-                                   self.lidar_xy[0], self.lidar_xy[1], self.robot_radius,
+                                   self.lidar_xy[0], self.lidar_xy[1], self.body,
                                    msg.range_min, msg.range_max)
         if math.isfinite(c):
             self.rec["clear"].append(c)
@@ -242,7 +257,17 @@ class ScenarioRunner(Node):
             self.get_logger().warning(f"process '{self.cpu_proc_name}' not found; cpu_pct will be NaN")
         self.get_logger().info("ready")
 
+    def call_trigger(self, client, what: str) -> bool:
+        if not client.wait_for_service(timeout_sec=2.0):
+            self.get_logger().warning(f"{what} service not available")
+            return False
+        res = self.wait_future(client.call_async(Trigger.Request()))
+        return res is not None and res.success
+
     def reset_to(self, sc):
+        # freeze the walkers first so nothing walks around while we rearrange the scene
+        if self.world == "dynamic":
+            self.call_trigger(self.walker_reset, "/walkers/reset")
         # stop the robot where it is, then move everything to the scenario start
         for _ in range(3):
             self.gz_set_pose(self.robot_name, sc.sx, sc.sy, 0.02, sc.syaw)
@@ -252,8 +277,6 @@ class ScenarioRunner(Node):
         if self.world == "dynamic":
             for w in WALKERS:
                 self.gz_set_pose(w.name, w.ax, w.ay, 0.87, 0.0)
-            if self.walker_reset.wait_for_service(timeout_sec=2.0):
-                self.wait_future(self.walker_reset.call_async(Trigger.Request()))
         for _ in range(3):
             self.publish_initial_pose(sc.sx, sc.sy, sc.syaw)
             self.spin_for(0.3)
@@ -286,6 +309,9 @@ class ScenarioRunner(Node):
         def on_feedback(fb):
             self.rec["recoveries"] = fb.feedback.number_of_recoveries
 
+        # people and robot set off together
+        if self.world == "dynamic" and not self.call_trigger(self.walker_start, "/walkers/start"):
+            self.get_logger().error("could not start the walkers; this run is not comparable")
         handle = None
         for _ in range(3):  # a rejection is an infrastructure hiccup, not a controller failure
             handle = self.wait_future(self.nav.send_goal_async(goal, feedback_callback=on_feedback))
@@ -334,6 +360,7 @@ class ScenarioRunner(Node):
             "rms_lin_acc": round(metrics.rms_derivative(r["ct"], r["cv"]), 4),
             "rms_ang_acc": round(metrics.rms_derivative(r["ct"], r["cw"]), 4),
             "cpu_pct": round(cpu, 2), "recoveries": r["recoveries"],
+            "walker_contacts": metrics.contact_events(r["walker_d"], self.walker_contact_threshold),
         }
         writer.writerow(row)
         self.get_logger().info(
@@ -354,6 +381,12 @@ class ScenarioRunner(Node):
     def run(self):
         self.wait_ready()
         scenarios = make_scenarios(self.first + self.n, self.seed)[self.first:]
+        done = logged_scenarios(self.out_csv, self.controller, self.world, self.seed)
+        if done & {sc.idx for sc in scenarios}:
+            self.get_logger().info(
+                f"skipping {len(done & {sc.idx for sc in scenarios})} scenario(s) already in "
+                f"{self.out_csv}; delete the file (or pick another OUT) to start over")
+        scenarios = [sc for sc in scenarios if sc.idx not in done]
         os.makedirs(os.path.dirname(self.out_csv) or ".", exist_ok=True)
         new = not os.path.exists(self.out_csv)
         with open(self.out_csv, "a", newline="") as f:

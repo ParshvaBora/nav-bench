@@ -1,0 +1,5 @@
+world,controller,runs,success_%,ci_lo,ci_hi,time_s_median,path_ratio_median,min_clear_m_median,contacts_total,runs_with_contact_%,runs_touching_person_%,walker_gap_m_median,false_nav2_success,rms_lin_acc,rms_ang_acc,cpu_%_median,recoveries_mean
+dynamic,dwb,30,93.333,78.676,98.152,29.482,1.085,0.196,4,13.333,3.333,0.527,0,0.344,1.983,24.285,0.533
+dynamic,rpp,30,100.0,88.648,100.0,28.558,1.076,0.264,0,0.0,0.0,0.582,0,0.381,1.805,13.245,0.333
+dynamic,mppi,30,100.0,88.648,100.0,31.34,1.088,0.276,0,0.0,0.0,0.449,0,0.195,0.577,28.83,0.0
+dynamic,arc,30,100.0,88.648,100.0,32.156,1.073,0.296,0,0.0,0.0,0.561,0,0.338,0.891,13.125,0.0
