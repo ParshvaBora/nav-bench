@@ -24,6 +24,10 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
       python3-pandas python3-matplotlib python3-pytest python3-psutil python3-flake8 \
       python3-colcon-common-extensions \
     && rm -rf /var/lib/apt/lists/*
+# RViz for the on-screen demo (docker compose up demo-gui) and ffmpeg for the showcase videos;
+# neither is used by the headless benchmark.
+RUN apt-get update && apt-get install -y --no-install-recommends ros-lyrical-rviz2 ffmpeg \
+    && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /ws
 COPY src/ /ws/src/

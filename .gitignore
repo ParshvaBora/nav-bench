@@ -8,3 +8,5 @@ results/spike*
 __pycache__/
 *.pyc
 .DS_Store
+# showcase videos are large: keep them out of git (portfolio site / releases instead)
+docs/showcase/*.mp4

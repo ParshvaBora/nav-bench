@@ -26,6 +26,8 @@ setup(
         "console_scripts": [
             "scenario_runner = nav_bench.scenario_runner:main",
             "walker_mover = nav_bench.walker_mover:main",
+            "showcase_camera = nav_bench.showcase_camera:main",
+            "showcase_recorder = nav_bench.showcase_recorder:main",
         ],
     },
 )

@@ -24,7 +24,7 @@ from matplotlib.patches import Circle, Rectangle  # noqa: E402
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src", "nav_bench"))
 from nav_bench import world_spec as ws  # noqa: E402
 
-LABEL = {"dwb": "DWB", "rpp": "Regulated Pure Pursuit", "mppi": "MPPI", "student": "Student"}
+LABEL = {"dwb": "DWB", "rpp": "Regulated Pure Pursuit", "mppi": "MPPI", "arc": "Arc Pursuit (ours)"}
 
 
 def at(series, t):
@@ -61,9 +61,10 @@ def main():
     dt = args.speed / args.fps
     n_frames = int(t_end / dt) + args.fps  # hold the last frame ~1 s
 
-    fig, axes = plt.subplots(1, len(traces), figsize=(4.6 * len(traces), 3.4))
-    if len(traces) == 1:
-        axes = [axes]
+    # four controllers -> 2 x 2 grid, otherwise one row
+    rows, cols = (2, 2) if len(traces) == 4 else (1, len(traces))
+    fig, axes = plt.subplots(rows, cols, figsize=(4.6 * cols, 3.4 * rows), squeeze=False)
+    axes = list(axes.flat)
     artists = []
     for ax, tr in zip(axes, traces):
         draw_static(ax)

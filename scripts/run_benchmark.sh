@@ -1,9 +1,10 @@
 #!/bin/bash
 # Run the controller benchmark inside the container.
-#   CONTROLLERS="dwb rpp mppi" WORLDS="static dynamic" N=30 SEED=42 scripts/run_benchmark.sh
+#   CONTROLLERS="dwb rpp mppi arc" WORLDS="static dynamic" N=30 SEED=42 scripts/run_benchmark.sh
 # Each (world, controller) gets a fresh simulator + Nav2 so runs never share state.
+# Re-running is safe: scenarios already in $OUT are skipped (resume, never duplicate).
 set -u
-CONTROLLERS=${CONTROLLERS:-"dwb rpp mppi"}
+CONTROLLERS=${CONTROLLERS:-"dwb rpp mppi arc"}
 WORLDS=${WORLDS:-"static dynamic"}
 N=${N:-30}
 SEED=${SEED:-42}
@@ -43,7 +44,7 @@ for world in $WORLDS; do
         -p num_scenarios:="$N" -p first_scenario:="$FIRST" -p seed:="$SEED" \
         -p output_csv:="$OUT" -p trace_dir:="$TRACES" -p timeout_s:="$TIMEOUT" \
         -p ready_timeout_s:="$READY_TIMEOUT" \
-        -p robot_name:=turtlebot3_waffle -p robot_radius:=0.22 -p lidar_x:=-0.064 \
+        -p robot_name:=turtlebot3_waffle -p lidar_x:=-0.064 \
         2>&1 | tee -a "$LOGDIR/runner_${ctrl}_${world}.log" | grep --line-buffered -E "scenario [0-9]+:|ready|waiting|ERROR|Traceback"
       rc=${PIPESTATUS[0]}
       cleanup
